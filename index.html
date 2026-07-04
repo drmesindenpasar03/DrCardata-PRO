@@ -1662,8 +1662,33 @@ function buildContentHtml(appObj) {
         let safeWebUrl = appObj.content.trim(); if (!/^https?:\/\//i.test(safeWebUrl)) safeWebUrl = 'https://' + safeWebUrl;
         return `<div style="position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; background:#fff; display:flex; flex-direction:column; overflow:hidden; transform: translateZ(0);"><iframe loading="lazy" id="webview-${appObj.id}" src="${safeWebUrl}" style="flex:1; width:100%; height:100%; border:none;"></iframe></div>`;
     } else if (appObj.contentType === 'mp4') {
-        let rawUrl = appObj.content.trim(); let videoHtml = ''; const ytMatch = rawUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|shorts\/|watch\?v=|watch\?.+&v=))([\w-]{11})/i);
-        if (ytMatch && ytMatch[1]) { videoHtml = `<iframe loading="lazy" src="https://www.youtube.com/embed/${ytMatch[1]}?rel=0" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`; } else { videoHtml = `<div style="position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; display:flex; justify-content:center; align-items:center; background:#000;"><video controls style="max-width:100%; max-height:100%;"><source src="${rawUrl}"></video></div>`; }
+        let rawUrl = appObj.content.trim(); let videoHtml = ''; 
+        
+        // Deteksi platform pintar
+        const ytMatch = rawUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|shorts\/|watch\?v=|watch\?.+&v=))([\w-]{11})/i);
+        const gDriveMatch = rawUrl.match(/(?:id=|d\/)([\w-]{25,})/i);
+        const tiktokMatch = rawUrl.match(/tiktok\.com\/.*video\/(\d+)/i);
+        const fbMatch = rawUrl.match(/facebook\.com\/.*\/videos\/\d+/i) || rawUrl.match(/fb\.watch\/\w+/i);
+        const igMatch = rawUrl.match(/instagram\.com\/(?:p|reel)\/([a-zA-Z0-9_-]+)/i);
+        const isDirectVideo = /\.(mp4|mkv|webm|ogg|avi|mov)(\?|$)/i.test(rawUrl);
+
+        if (ytMatch && ytMatch[1]) {
+            videoHtml = `<iframe loading="lazy" src="https://www.youtube.com/embed/${ytMatch[1]}?rel=0&autoplay=1" allow="autoplay; fullscreen; encrypted-media" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+        } else if (rawUrl.includes('drive.google.com') && gDriveMatch && gDriveMatch[1]) {
+            videoHtml = `<iframe loading="lazy" src="https://drive.google.com/file/d/${gDriveMatch[1]}/preview" allow="autoplay; fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+        } else if (tiktokMatch && tiktokMatch[1]) {
+            videoHtml = `<iframe loading="lazy" src="https://www.tiktok.com/embed/v2/${tiktokMatch[1]}" allow="fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+        } else if (fbMatch) {
+            let fbEncoded = encodeURIComponent(rawUrl);
+            videoHtml = `<iframe loading="lazy" src="https://www.facebook.com/plugins/video.php?href=${fbEncoded}&show_text=false" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+        } else if (igMatch && igMatch[1]) {
+            videoHtml = `<iframe loading="lazy" src="https://www.instagram.com/p/${igMatch[1]}/embed/captioned/" allow="fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none; background:#fff;"></iframe>`;
+        } else if (isDirectVideo) {
+            videoHtml = `<div style="position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; display:flex; justify-content:center; align-items:center; background:#000;"><video controls style="max-width:100%; max-height:100%; width:100%; height:100%;"><source src="${rawUrl}"></video></div>`;
+        } else {
+            // Generic Fallback (Coba muat sebagai Iframe jika tidak terdeteksi)
+            videoHtml = `<iframe loading="lazy" src="${rawUrl}" allow="autoplay; fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+        }
         return videoHtml;
     } else if (appObj.contentType === 'teamviewer') {
         return `<div class="content-box" style="text-align:center; padding:30px 20px;"><i class="fas fa-headset" style="font-size: 4rem; color: #3b82f6; margin-bottom: 20px;"></i><h2 style="color: #60a5fa; margin-top: 0;">TEAMVIEWER REMOTE</h2><p style="color: var(--text-muted); margin-bottom: 25px;">Sistem Kendali Jarak Jauh Scanner / Perangkat HP via TeamViewer.</p><div style="background: rgba(0,0,0,0.5); padding: 20px; border-radius: 8px; max-width: 350px; margin: 0 auto; border: 1px solid var(--border-color);"><label style="display: block; text-align: left; color: #ccc; margin-bottom: 8px; font-weight: bold;">PARTNER ID :</label><input type="text" id="tv_partner_${appObj.id}" class="form-control" placeholder="Contoh: 123 456 789" style="margin-bottom: 15px; font-size: 1.2rem; text-align: center;"><button onclick="let id = document.getElementById('tv_partner_${appObj.id}').value.replace(/\\s/g, ''); if(id){ window.open('https://start.teamviewer.com/device/'+id, '_blank'); } else { appAlert('Masukkan Partner ID terlebih dahulu!', 'ID Kosong', 'warning'); }" class="btn-primary" style="width: 100%; background: #2563eb;"><i class="fas fa-satellite-dish"></i> CONNECT DEVICE</button></div></div>`;
@@ -1977,6 +2002,35 @@ window.saveFirebaseConfig = function() {
 window.copyFirestoreRules = function() {
     const rulesCode = document.getElementById('firestoreRulesCode');
     if(rulesCode) { rulesCode.select(); document.execCommand('copy'); appAlert("Kode Firebase Rules berhasil disalin ke Clipboard!", "Copied", "success"); }
+};
+
+window.copyAppsScript = function() {
+    const code = document.getElementById('appsScriptCode');
+    if(code) { code.select(); document.execCommand('copy'); appAlert("Kode Apps Script berhasil disalin! Silakan deploy di Google Sheets Anda.", "Copied", "success"); }
+};
+
+window.openAIModal = function() {
+    document.getElementById('dashboardScreen').style.display = 'none';
+    document.getElementById('aiModal').style.display = 'flex';
+};
+
+window.askAI = function() {
+    const inputEl = document.getElementById('aiInput');
+    const text = inputEl.value.trim();
+    if(!text) return;
+    
+    const chatBox = document.getElementById('aiChatMessages');
+    chatBox.innerHTML += `<div style="display:flex; justify-content:flex-end; margin-bottom:10px;"><div style="background:var(--primary-red); color:#fff; padding:10px 15px; border-radius:12px 12px 0 12px; font-size:0.9rem; max-width:85%;">${text}</div></div>`;
+    inputEl.value = '';
+    const wrapper = document.getElementById('aiChatWrapper');
+    wrapper.scrollTop = wrapper.scrollHeight;
+
+    setTimeout(() => {
+        const moduleCount = appsData.length;
+        const res = `<div style="display:flex; justify-content:flex-start; margin-bottom:10px;"><div style="background:rgba(59,130,246,0.1); border:1px solid #3b82f6; color:#a78bfa; padding:10px 15px; border-radius:12px 12px 12px 0; font-size:0.9rem; max-width:85%;"><i class="fas fa-database text-xs" style="color:#3b82f6;"></i> Menganalisis ${moduleCount} modul di database...<br><br>Sistem AI DR CARDATA menerima kueri Anda: "<b>${text}</b>". Mesin ini siap dikoneksikan secara penuh ke Gemini/Vertex API untuk memberikan solusi teknis mekanik dan skema kelistrikan yang komprehensif.</div></div>`;
+        chatBox.innerHTML += res;
+        wrapper.scrollTop = wrapper.scrollHeight;
+    }, 1000);
 };
 
 const swCode = `const CACHE_NAME = 'drcardata-pro-v3'; self.addEventListener('install', e => { self.skipWaiting(); }); self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); }); self.addEventListener('fetch', e => { e.respondWith( fetch(e.request).catch(() => caches.match(e.request)) ); });`;
