@@ -51,6 +51,25 @@
 
         button, .admin-tab, .tile, .icon-item, .context-menu-item { touch-action: manipulation; }
 
+        /* KELAS KEAMANAN GLOBAL UNTUK MENCEGAH COPY/SELECT */
+        .protected-content {
+            -webkit-touch-callout: none !important;
+            -webkit-user-select: none !important;
+            -khtml-user-select: none !important;
+            -moz-user-select: none !important;
+            -ms-user-select: none !important;
+            user-select: none !important;
+        }
+
+        /* OVERLAY TRANSPARAN PEMBLOKIR KLIK SHARE/DOWNLOAD */
+        .block-top-bar {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 65px;
+            z-index: 50;
+            background: transparent;
+        }
+
         .bg-animated {
             position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 0;
             background: radial-gradient(circle at 50% 50%, #1a0000 0%, #050505 100%);
@@ -581,7 +600,7 @@
         </div>
         
         <!-- Floating Draggable Zoom Control -->
-        <div id="smartZoomCtrl" style="position: absolute; top: 70px; right: 20px; z-index: 1000020; display: none; background: rgba(0,0,0,0.6); backdrop-filter: blur(5px); border: 1px solid var(--border-color); border-radius: 30px; padding: 5px 15px; align-items: center; gap: 15px; cursor: move; box-shadow: 0 5px 15px rgba(0,0,0,0.5);">
+        <div id="smartZoomCtrl" style="position: absolute; top: 70px; right: 20px; z-index: 1000020; display: none; background: rgba(0,0,0,0.6); backdrop-filter: blur(5px); border: 1px solid var(--border-color); border-radius: 30px; padding: 5px 15px; align-items: center; gap: 15px; cursor: move; box-shadow: 0 5px 15px rgba(0,0,0,0.5); touch-action: none; user-select: none; -webkit-user-select: none; width: max-content;">
             <button onclick="changeZoom(-0.2); event.stopPropagation();" title="Zoom Out" style="background:transparent; border:none; color:#fff; cursor:pointer; font-size:1.1rem;"><i class="fas fa-search-minus"></i></button>
             <span id="zoomLabel" style="color:#fff; font-weight:bold; font-size:0.9rem; min-width: 45px; text-align:center;">100%</span>
             <button onclick="changeZoom(0.2); event.stopPropagation();" title="Zoom In" style="background:transparent; border:none; color:#fff; cursor:pointer; font-size:1.1rem;"><i class="fas fa-search-plus"></i></button>
@@ -1305,9 +1324,20 @@ function resetZoom() { currentZoomLevel = 1; applyZoom(); }
 function applyZoom() {
     const detailContent = document.getElementById('detailContent'); const target = detailContent ? detailContent.firstElementChild : null; const label = document.getElementById('zoomLabel');
     if(target && label) {
-        label.innerText = Math.round(currentZoomLevel * 100) + '%'; target.style.zoom = currentZoomLevel; target.style.transformOrigin = 'top left';
-        if (currentZoomLevel > 1) { detailContent.style.overflow = 'auto'; detailContent.style.touchAction = 'pan-x pan-y'; } else { detailContent.style.overflow = 'hidden'; detailContent.style.touchAction = 'none'; }
-        if (!CSS.supports("zoom", "1.5")) { target.style.transform = `scale(${currentZoomLevel})`; if (currentZoomLevel > 1) { target.style.width = `${currentZoomLevel * 100}%`; target.style.height = `${currentZoomLevel * 100}%`; } else { target.style.width = `100%`; target.style.height = `100%`; } }
+        label.innerText = Math.round(currentZoomLevel * 100) + '%'; target.style.transformOrigin = 'top left';
+        
+        if (CSS.supports("zoom", "1.5")) {
+            target.style.zoom = currentZoomLevel;
+        } else {
+            target.style.transform = `scale(${currentZoomLevel})`; 
+            if (currentZoomLevel > 1) { target.style.width = `${currentZoomLevel * 100}%`; target.style.height = `${currentZoomLevel * 100}%`; } else { target.style.width = `100%`; target.style.height = `100%`; }
+        }
+        
+        if (currentZoomLevel > 1) { 
+            detailContent.style.overflow = 'auto'; detailContent.style.touchAction = 'pan-x pan-y'; 
+        } else { 
+            detailContent.style.overflow = 'hidden'; detailContent.style.touchAction = 'none'; 
+        }
     }
 }
 
@@ -1370,7 +1400,8 @@ function renderSecureIframeFallback(app, rawUrl) {
     else if (!safePdfUrl.includes('docs.google.com') && !safePdfUrl.includes('drive.google.com')) { safePdfUrl = `https://docs.google.com/gview?url=${encodeURIComponent(safePdfUrl)}&embedded=true`; isGoogleViewer = true; }
     if (!isGoogleViewer && !isMSViewer && !safePdfUrl.includes('#')) safePdfUrl += '#toolbar=0&navpanes=0';
     let iframeStyle = isGoogleViewer ? "width:100%; height:calc(100% + 56px); margin-top:-56px; border:none;" : "width:100%; height:100%; border:none;";
-    container.innerHTML = `<div style="position:absolute; top:0; right:0; width:100px; height:80px; z-index:10; background:transparent;"></div><div style="width:100%; height:100%; overflow:hidden; background:#fff; transform: translateZ(0);"><iframe loading="lazy" src="${safePdfUrl}" style="${iframeStyle}" scrolling="yes"></iframe></div>`;
+    // Modified to use broader transparent overlay (block-top-bar 65px)
+    container.innerHTML = `<div class="protected-content" oncontextmenu="return false;" style="position:relative; width:100%; height:100%; overflow:hidden; background:#fff; transform: translateZ(0);"><div class="block-top-bar"></div><iframe loading="lazy" src="${safePdfUrl}" style="${iframeStyle}" scrolling="yes"></iframe></div>`;
 }
 
 let dialogCallback = null;
@@ -1388,17 +1419,40 @@ function closeCustomDialog() { document.getElementById('customDialogOverlay').st
 function makeDraggable(elmnt) {
     var pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
     elmnt.onmousedown = dragMouseDown; elmnt.ontouchstart = dragMouseDown;
+    
     function dragMouseDown(e) {
+        if (e.target.tagName === 'BUTTON' || e.target.closest('button') || e.target.tagName === 'I') return;
         e = e || window.event;
         if(e.type === 'touchstart') { pos3 = e.touches[0].clientX; pos4 = e.touches[0].clientY; } else { e.preventDefault(); pos3 = e.clientX; pos4 = e.clientY; }
+        
+        // Mencegah elemen melebar saat digeser (menghapus anchor right, mengubahnya menjadi anchor left statis)
+        if (elmnt.style.right !== 'auto' && elmnt.style.right !== '') {
+            elmnt.style.left = elmnt.offsetLeft + 'px';
+            elmnt.style.right = 'auto';
+        }
+        
         document.onmouseup = closeDragElement; document.onmousemove = elementDrag; document.ontouchend = closeDragElement; document.ontouchmove = elementDrag;
     }
+    
     function elementDrag(e) {
         e = e || window.event; let clientX, clientY;
         if(e.type === 'touchmove') { clientX = e.touches[0].clientX; clientY = e.touches[0].clientY; } else { e.preventDefault(); clientX = e.clientX; clientY = e.clientY; }
         pos1 = pos3 - clientX; pos2 = pos4 - clientY; pos3 = clientX; pos4 = clientY;
-        elmnt.style.top = (elmnt.offsetTop - pos2) + "px"; elmnt.style.left = (elmnt.offsetLeft - pos1) + "px";
+        
+        let newTop = elmnt.offsetTop - pos2;
+        let newLeft = elmnt.offsetLeft - pos1;
+        
+        const maxW = window.innerWidth - elmnt.offsetWidth;
+        const maxH = window.innerHeight - elmnt.offsetHeight;
+        
+        if(newLeft < 0) newLeft = 0;
+        if(newLeft > maxW) newLeft = maxW;
+        if(newTop < 0) newTop = 0;
+        if(newTop > maxH) newTop = maxH;
+        
+        elmnt.style.top = newTop + "px"; elmnt.style.left = newLeft + "px";
     }
+    
     function closeDragElement() { document.onmouseup = null; document.onmousemove = null; document.ontouchend = null; document.ontouchmove = null; }
 }
 
@@ -1428,6 +1482,31 @@ document.addEventListener('DOMContentLoaded', () => {
                 clearTimeout(detailHeaderTimer); detailHeaderTimer = setTimeout(() => { detailSideHeader.classList.remove('visible'); detailSidebarTrigger.style.opacity = '1'; }, 300);
             }
         }, {passive: true});
+    }
+});
+
+// MEMBLOKIR KLIK KANAN SECARA GLOBAL (KECUALI UNTUK ADMIN)
+document.addEventListener('contextmenu', function(e) {
+    if (!currentUser || currentUser.role !== 'Admin') {
+        e.preventDefault(); 
+        return; 
+    }
+    
+    // Existing Admin context menu logic below
+    const isDashboard = e.target.closest('#dashboardScreen'); const isDetail = e.target.closest('#detailContent'); const tile = e.target.closest('.tile, .bottom-tile'); 
+    if (isDashboard || isDetail) {
+        e.preventDefault(); rightClickedAppId = null; document.getElementById('ctxEdit').style.display = 'none'; document.getElementById('ctxDel').style.display = 'none'; document.getElementById('ctxAccessPub').style.display = 'none'; document.getElementById('ctxAccessPro').style.display = 'none'; document.getElementById('ctxAccessUlt').style.display = 'none';
+        if (tile && tile.getAttribute('data-id')) {
+            rightClickedAppId = tile.getAttribute('data-id'); document.getElementById('ctxEdit').style.display = 'flex'; document.getElementById('ctxDel').style.display = 'flex';
+            let clickedApp = appDictionary[rightClickedAppId];
+            if (clickedApp) {
+                let reqAccess = (clickedApp.type && clickedApp.type.includes('_')) ? clickedApp.type.split('_')[1] : '';
+                document.getElementById('ctxAccessPub').style.display = 'flex'; document.getElementById('ctxAccessPro').style.display = 'flex'; document.getElementById('ctxAccessUlt').style.display = 'flex';
+                document.getElementById('ctxAccessPub').innerHTML = `<i class="fas fa-globe"></i> Akses: Semua Member ${reqAccess==='' ? '<i class="fas fa-check" style="margin-left:auto;color:#10b981;"></i>' : ''}`; document.getElementById('ctxAccessPro').innerHTML = `<i class="fas fa-star" style="color:silver;"></i> Akses: Khusus PRO ${reqAccess==='PRO' ? '<i class="fas fa-check" style="margin-left:auto;color:#10b981;"></i>' : ''}`; document.getElementById('ctxAccessUlt').innerHTML = `<i class="fas fa-crown" style="color:gold;"></i> Akses: Khusus ULTIMATE ${reqAccess==='ULTIMATE' ? '<i class="fas fa-check" style="margin-left:auto;color:#10b981;"></i>' : ''}`;
+            }
+        }
+        if (isDetail && menuStack.length > 0) { quickCreateParentId = menuStack[menuStack.length - 1].id; } else { quickCreateParentId = ""; }
+        const menu = document.getElementById('adminContextMenu'); if (!menu) return; menu.style.display = 'block'; let x = e.clientX; let y = e.clientY; if(x + 240 > window.innerWidth) x = window.innerWidth - 250; if(y + 240 > window.innerHeight) y = window.innerHeight - 250; menu.style.left = x + 'px'; menu.style.top = y + 'px';
     }
 });
 
@@ -1639,6 +1718,7 @@ function handleChatEnter(e) { if (e.key === 'Enter') sendChatMessage(); }
 function clearChatHistory() { appConfirm("Bersihkan seluruh riwayat obrolan di Cloud?", async function(yes) { if(yes) { try { const chatSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'chat')); for (let d of chatSnap.docs) { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chat', d.id)); } const sysLog = { sender: 'system', name: 'SYSTEM', text: 'Riwayat obrolan pada database telah dibersihkan oleh Administrator.', timestamp: Date.now(), time: new Date().toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'}) }; await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'chat'), sysLog); } catch(e) { console.error("Gagal membersihkan riwayat obrolan:", e); } } }); }
 function goBack() { if(menuStack.length > 0) { menuStack.pop(); if(menuStack.length === 0) { document.getElementById('detailScreen').style.display = 'none'; document.getElementById('dashboardScreen').style.display = 'block'; if(flipbookState.ctx) { flipbookState.ctx.clearRect(0, 0, flipbookState.canvas.width, flipbookState.canvas.height); flipbookState.pdfDoc = null; } } else { renderCurrentMenuState(); } } }
 
+// FUNGSI INTI PEMBANGUN KONTEN UNTUK MENG-APPLY KEAMANAN MEDIA
 function buildContentHtml(appObj) {
     if (!appObj) return '';
     if (appObj.contentType === 'folder') {
@@ -1654,17 +1734,16 @@ function buildContentHtml(appObj) {
     } else if (appObj.contentType === 'image') {
         let rawUrl = appObj.content.trim(); let srcUrl = rawUrl;
         if (rawUrl.includes('drive.google.com')) { const driveIdMatch = rawUrl.match(/(?:id=|d\/)([\w-]{25,})/i); if (driveIdMatch && driveIdMatch[1]) { srcUrl = `https://drive.google.com/uc?export=view&id=${driveIdMatch[1]}`; } }
-        return `<div id="img_cont_${appObj.id}" style="position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; display:flex; justify-content:center; align-items:center; background:#000; overflow:hidden; transform: translateZ(0);"><img loading="lazy" src="${srcUrl}" style="max-width:100%; max-height:100%; object-fit:contain;" alt="${appObj.title}"></div>`;
+        return `<div id="img_cont_${appObj.id}" class="protected-content" oncontextmenu="return false;" style="position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; display:flex; justify-content:center; align-items:center; background:#000; overflow:hidden; transform: translateZ(0); pointer-events:none;"><img loading="lazy" src="${srcUrl}" style="max-width:100%; max-height:100%; object-fit:contain; pointer-events:none;" alt="${appObj.title}"></div>`;
     } else if (appObj.contentType === 'pdf') {
         let pdfUrl = appObj.content.trim(); if (pdfUrl.includes('drive.google.com')) { const driveIdMatch = pdfUrl.match(/(?:id=|d\/)([\w-]{25,})/i); if (driveIdMatch && driveIdMatch[1]) { pdfUrl = `https://drive.google.com/file/d/${driveIdMatch[1]}/preview`; } }
-        return `<div style="width:100%; height:100%; overflow:hidden; background:#fff; transform: translateZ(0);"><iframe loading="lazy" src="${pdfUrl}" style="width:100%; height:100%; border:none;"></iframe></div>`;
+        return `<div class="protected-content" oncontextmenu="return false;" style="position:relative; width:100%; height:100%; overflow:hidden; background:#fff; transform: translateZ(0);"><div class="block-top-bar"></div><iframe loading="lazy" src="${pdfUrl}" style="width:100%; height:100%; border:none;"></iframe></div>`;
     } else if (appObj.contentType === 'web') {
         let safeWebUrl = appObj.content.trim(); if (!/^https?:\/\//i.test(safeWebUrl)) safeWebUrl = 'https://' + safeWebUrl;
-        return `<div style="position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; background:#fff; display:flex; flex-direction:column; overflow:hidden; transform: translateZ(0);"><iframe loading="lazy" id="webview-${appObj.id}" src="${safeWebUrl}" style="flex:1; width:100%; height:100%; border:none;"></iframe></div>`;
+        return `<div class="protected-content" oncontextmenu="return false;" style="position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; background:#fff; display:flex; flex-direction:column; overflow:hidden; transform: translateZ(0);"><iframe loading="lazy" id="webview-${appObj.id}" src="${safeWebUrl}" style="flex:1; width:100%; height:100%; border:none;"></iframe></div>`;
     } else if (appObj.contentType === 'mp4') {
         let rawUrl = appObj.content.trim(); let videoHtml = ''; 
         
-        // Deteksi platform pintar
         const ytMatch = rawUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|shorts\/|watch\?v=|watch\?.+&v=))([\w-]{11})/i);
         const gDriveMatch = rawUrl.match(/(?:id=|d\/)([\w-]{25,})/i);
         const tiktokMatch = rawUrl.match(/tiktok\.com\/.*video\/(\d+)/i);
@@ -1673,21 +1752,20 @@ function buildContentHtml(appObj) {
         const isDirectVideo = /\.(mp4|mkv|webm|ogg|avi|mov)(\?|$)/i.test(rawUrl);
 
         if (ytMatch && ytMatch[1]) {
-            videoHtml = `<iframe loading="lazy" src="https://www.youtube.com/embed/${ytMatch[1]}?rel=0&autoplay=1" allow="autoplay; fullscreen; encrypted-media" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+            videoHtml = `<div class="protected-content" oncontextmenu="return false;" style="position:relative; width:100%; height:100%;"><div class="block-top-bar"></div><iframe loading="lazy" src="https://www.youtube.com/embed/${ytMatch[1]}?rel=0&autoplay=1&modestbranding=1&controls=0&disablekb=1" allow="autoplay; fullscreen; encrypted-media" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe></div>`;
         } else if (rawUrl.includes('drive.google.com') && gDriveMatch && gDriveMatch[1]) {
-            videoHtml = `<iframe loading="lazy" src="https://drive.google.com/file/d/${gDriveMatch[1]}/preview" allow="autoplay; fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+            videoHtml = `<div class="protected-content" oncontextmenu="return false;" style="position:relative; width:100%; height:100%;"><div class="block-top-bar"></div><iframe loading="lazy" src="https://drive.google.com/file/d/${gDriveMatch[1]}/preview" allow="autoplay; fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe></div>`;
         } else if (tiktokMatch && tiktokMatch[1]) {
-            videoHtml = `<iframe loading="lazy" src="https://www.tiktok.com/embed/v2/${tiktokMatch[1]}" allow="fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+            videoHtml = `<div class="protected-content" oncontextmenu="return false;" style="position:relative; width:100%; height:100%;"><div class="block-top-bar"></div><iframe loading="lazy" src="https://www.tiktok.com/embed/v2/${tiktokMatch[1]}" allow="fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe></div>`;
         } else if (fbMatch) {
             let fbEncoded = encodeURIComponent(rawUrl);
-            videoHtml = `<iframe loading="lazy" src="https://www.facebook.com/plugins/video.php?href=${fbEncoded}&show_text=false" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+            videoHtml = `<div class="protected-content" oncontextmenu="return false;" style="position:relative; width:100%; height:100%;"><div class="block-top-bar"></div><iframe loading="lazy" src="https://www.facebook.com/plugins/video.php?href=${fbEncoded}&show_text=false" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe></div>`;
         } else if (igMatch && igMatch[1]) {
-            videoHtml = `<iframe loading="lazy" src="https://www.instagram.com/p/${igMatch[1]}/embed/captioned/" allow="fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none; background:#fff;"></iframe>`;
+            videoHtml = `<div class="protected-content" oncontextmenu="return false;" style="position:relative; width:100%; height:100%;"><div class="block-top-bar" style="height:100px;"></div><iframe loading="lazy" src="https://www.instagram.com/p/${igMatch[1]}/embed/captioned/" allow="fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none; background:#fff;"></iframe></div>`;
         } else if (isDirectVideo) {
-            videoHtml = `<div style="position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; display:flex; justify-content:center; align-items:center; background:#000;"><video controls style="max-width:100%; max-height:100%; width:100%; height:100%;"><source src="${rawUrl}"></video></div>`;
+            videoHtml = `<div class="protected-content" oncontextmenu="return false;" style="position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; display:flex; justify-content:center; align-items:center; background:#000;"><video controls controlsList="nodownload noplaybackrate" disablePictureInPicture style="max-width:100%; max-height:100%; width:100%; height:100%;"><source src="${rawUrl}"></video></div>`;
         } else {
-            // Generic Fallback (Coba muat sebagai Iframe jika tidak terdeteksi)
-            videoHtml = `<iframe loading="lazy" src="${rawUrl}" allow="autoplay; fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe>`;
+            videoHtml = `<div class="protected-content" oncontextmenu="return false;" style="position:relative; width:100%; height:100%;"><div class="block-top-bar"></div><iframe loading="lazy" src="${rawUrl}" allow="autoplay; fullscreen" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;"></iframe></div>`;
         }
         return videoHtml;
     } else if (appObj.contentType === 'teamviewer') {
@@ -1724,8 +1802,12 @@ function renderCurrentMenuState() {
 }
 
 let quickCreateParentId = null; let rightClickedAppId = null; 
+// KONTEKS MENU ADMIN & CEGAH KLIK KANAN
 document.addEventListener('contextmenu', function(e) {
-    if (!currentUser || currentUser.role !== 'Admin') return; 
+    if (!currentUser || currentUser.role !== 'Admin') {
+        e.preventDefault(); 
+        return; 
+    }
     const isDashboard = e.target.closest('#dashboardScreen'); const isDetail = e.target.closest('#detailContent'); const tile = e.target.closest('.tile, .bottom-tile'); 
     if (isDashboard || isDetail) {
         e.preventDefault(); rightClickedAppId = null; document.getElementById('ctxEdit').style.display = 'none'; document.getElementById('ctxDel').style.display = 'none'; document.getElementById('ctxAccessPub').style.display = 'none'; document.getElementById('ctxAccessPro').style.display = 'none'; document.getElementById('ctxAccessUlt').style.display = 'none';
@@ -1869,7 +1951,6 @@ function showAppForm(isEdit = false, overrideParentId = null) {
         let targetParentId = '';
         let defaultType = 'small-dark';
         
-        // Logika Deteksi Otomatis untuk Parent Node & Visual Style
         if (overrideParentId !== null) {
             targetParentId = overrideParentId;
         } else if (menuStack.length > 0) {
